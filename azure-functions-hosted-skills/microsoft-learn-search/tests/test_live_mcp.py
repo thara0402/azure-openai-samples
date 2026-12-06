@@ -1,4 +1,4 @@
-"""Optional live MCP test with a simulated model and no Foundry credentials."""
+"""Optional live MCP search test with a simulated model and no Foundry credentials."""
 
 import json
 import os
@@ -30,17 +30,12 @@ class SearchModel(FunctionInvocationLayer, BaseChatClient):
                     arguments={"query": "Azure Functions Flex Consumption plan"},
                 )
                 return ChatResponse(messages=Message("assistant", [content]), finish_reason="tool_calls")
-            if self.calls == 2:
-                results = [item.result for message in messages for item in message.contents
-                           if item.type == "function_result" and item.call_id == "search-1"]
-                entries = _search_results(results[0])
-                self.source = next({"title": entry["title"], "url": entry["contentUrl"]}
-                                   for entry in entries
-                                   if entry["contentUrl"].startswith("https://learn.microsoft.com/"))
-                content = Content.from_function_call(
-                    "fetch-1", "microsoft_docs_fetch", arguments={"url": self.source["url"]}
-                )
-                return ChatResponse(messages=Message("assistant", [content]), finish_reason="tool_calls")
+            results = [item.result for message in messages for item in message.contents
+                       if item.type == "function_result" and item.call_id == "search-1"]
+            entries = _search_results(results[0])
+            self.source = next({"title": entry["title"], "url": entry["contentUrl"]}
+                               for entry in entries
+                               if entry["contentUrl"].startswith("https://learn.microsoft.com/"))
             return ChatResponse(messages=Message("assistant", [Content.from_text(
                 json.dumps({"answer": "Microsoft Learn のドキュメントを参照しました。",
                             "sources": [self.source]}, ensure_ascii=False)
@@ -62,7 +57,7 @@ class LiveMcpTests(unittest.IsolatedAsyncioTestCase):
                 for _, tool in list(_MAF_MCP_TOOLS_CACHE.values()):
                     await tool.close()
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(client.calls, 3)
+        self.assertEqual(client.calls, 2)
         self.assertEqual(json.loads(response.body)["sources"], [client.source])
 
 

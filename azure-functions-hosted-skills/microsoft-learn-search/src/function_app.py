@@ -14,7 +14,7 @@ app = HostedSkillFunctionApp()
 _agent = frontmatter.load(Path(__file__).with_name("microsoft-learn-search.agent.md"))
 _input_validator = Draft202012Validator(_agent["input_schema"])
 _response_validator = Draft202012Validator(_agent["response_schema"])
-_tools = {"microsoft_docs_search", "microsoft_docs_fetch"}
+_tools = {"microsoft_docs_search"}
 _no_information = "Microsoft Learn に関連情報が見つからないか、回答に十分な根拠を確認できませんでした。"
 
 
@@ -78,23 +78,6 @@ def verified_response(tool_calls, content):
             continue
         search_results.extend(_search_results(call["result"]))
 
-    fetched = {}
-    for call in calls:
-        if call["tool_name"] != "microsoft_docs_fetch":
-            continue
-        arguments = call.get("arguments")
-        if isinstance(arguments, str):
-            arguments = json.loads(arguments)
-        if not isinstance(arguments, dict) or not isinstance(arguments.get("url"), str):
-            raise ValueError("Invalid fetch arguments")
-        url = arguments["url"]
-        if not any(item["contentUrl"] == url for item in search_results):
-            raise ValueError("Fetched URL was not returned by search")
-        result = call["result"]
-        if not isinstance(result, str) or not result.lstrip().startswith("# "):
-            raise ValueError("Invalid fetched document")
-        fetched[url] = result
-
     for source in response["sources"]:
         url = source["url"]
         parts = urlsplit(url)
@@ -103,9 +86,7 @@ def verified_response(tool_calls, content):
         matching = [item for item in search_results if item["contentUrl"] == url]
         if not matching:
             raise ValueError("Source URL was not returned by search")
-        if not any(item["title"] == source["title"] for item in matching) and (
-            url not in fetched or fetched[url].lstrip().splitlines()[0] != "# " + source["title"]
-        ):
+        if not any(item["title"] == source["title"] for item in matching):
             raise ValueError("Source title was not returned by a tool")
 
     if not response["sources"]:

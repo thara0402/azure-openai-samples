@@ -1,11 +1,11 @@
 # Microsoft Learn Search API
 
 This sample uses Azure Functions hosted skills and the public Microsoft Learn MCP server.
-It accepts questions at HTTP POST `/api/microsoft-learn-search`, searches Learn, and answers in Japanese.
-It also fetches pages when search results are insufficient. No MCP server setup or MCP credentials are required.
+It accepts questions at HTTP POST `/api/microsoft-learn-search` and answers in Japanese using Learn search results.
+It uses only the search tool, keeping each source tied directly to a search result. No MCP server setup or MCP credentials are required.
 
 ```text
-HTTP POST -> Hosted Skill -> Microsoft Learn MCP (search / fetch)
+HTTP POST -> Hosted Skill -> Microsoft Learn MCP (search)
                          -> Japanese answer and sources (JSON)
 ```
 
@@ -19,20 +19,20 @@ Actual answers and sources vary with the search results and model.
 
 ## Configuration and behavior
 
-- [mcp.json](src/mcp.json), in the Functions project root, enables only `microsoft_docs_search` and
-  `microsoft_docs_fetch` over `http` (Streamable HTTP) at `https://learn.microsoft.com/api/mcp`.
+- [mcp.json](src/mcp.json), in the Functions project root, enables only `microsoft_docs_search` over
+  `http` (Streamable HTTP) at `https://learn.microsoft.com/api/mcp`.
   See the [Learn MCP overview](https://learn.microsoft.com/training/support/mcp),
   [tool names](https://learn.microsoft.com/training/support/mcp-developer-reference), and
   [Hosted Skills MCP configuration](https://learn.microsoft.com/azure/azure-functions/functions-hosted-skills-reference#mcp-server-configuration-mcpjson).
 - The `input_schema` and `response_schema` in the [agent definition](src/microsoft-learn-search.agent.md) use JSON Schema.
   The HTTP trigger in [function_app.py](src/function_app.py) invokes the agent through a
   [Hosted Skill binding](https://learn.microsoft.com/azure/azure-functions/functions-hosted-skills-bindings)
-  so that it can check tool-call evidence.
+  and verifies that returned source URLs and titles came from the search results.
 - `question` must be a nonblank string of 1–2,000 characters. Extra properties or invalid JSON return HTTP 400.
-  A missing, failed, or incomplete search call, or unverifiable sources, returns HTTP 502.
+  A missing or failed search call, or unverifiable sources, returns HTTP 502.
   Model and connection exceptions are not treated as successful answers. The handler checks that each source URL
-  appears in the search results and its title matches that result or the fetched page heading. If result or page
-  formats change, the handler may return HTTP 502 as a precaution. These checks do not guarantee semantic accuracy.
+  and title appear in the search results. If the result format changes, the handler may return HTTP 502 as a
+  precaution. These checks do not guarantee semantic accuracy.
 
 Hosted Skills is in preview. MCP is free and requires no authentication, but Functions, storage, and the Foundry model require separate access and incur charges.
 

@@ -28,20 +28,15 @@ OUTPUT = {"answer": "Flex Consumption は Azure Functions のプランです。"
 
 
 class EvidenceTests(unittest.TestCase):
-    def test_accepts_search_and_optional_fetch(self):
-        fetch = {"tool_name": "microsoft_docs_fetch", "success": True,
-                 "arguments": {"url": URL}, "result": "# " + TITLE}
-        self.assertEqual(verified_response([SEARCH, fetch], json.dumps(OUTPUT)), OUTPUT)
+    def test_accepts_search_results(self):
+        self.assertEqual(verified_response([SEARCH], json.dumps(OUTPUT)), OUTPUT)
         self.assertEqual(verified_response([{**SEARCH, "result": RESULT + "\n" + RESULT}],
                                            json.dumps(OUTPUT)), OUTPUT)
 
     def test_rejects_missing_failed_or_incomplete_calls(self):
         for calls in ([], [{**SEARCH, "success": False}], [{**SEARCH, "result": None}],
-                      [SEARCH, {"tool_name": "microsoft_docs_fetch", "success": False}],
                       [{**SEARCH, "result": '{"isError": true}'}],
-                      [{**SEARCH, "success": True, "result": "Error: search failed"}],
-                      [SEARCH, {"tool_name": "microsoft_docs_fetch", "success": True,
-                                "arguments": {"url": URL}, "result": "Error: fetch failed"}]):
+                      [{**SEARCH, "success": True, "result": "Error: search failed"}]):
             with self.subTest(calls=calls), self.assertRaises(ValueError):
                 verified_response(calls, json.dumps(OUTPUT))
 
