@@ -1,7 +1,10 @@
 ---
 name: 経費の申請前チェック
 description: 経費明細をDynamic Workflowで並列に申請前チェックします。
-builtin_endpoints: true
+builtin_endpoints:
+  debug_chat_ui: true
+  chat_api: true
+  mcp: false
 workflows:
   enabled: true
 trigger:

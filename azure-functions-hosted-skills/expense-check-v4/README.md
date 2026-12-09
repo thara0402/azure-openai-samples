@@ -24,6 +24,9 @@ tool from later samples.
 ## What this sample demonstrates
 
 - `workflows.enabled: true` enables Dynamic Workflows for the agent.
+- Built-in chat UI and chat API endpoints are enabled, but MCP exposure is
+  disabled because this sample does not need it. This avoids requiring the
+  `mcpToolTrigger` binding in the Functions extension bundle.
 - `for_each` expands the expense array into one workflow task per item.
 - Independent checks fan out in parallel; the report task waits for all of
   them and consumes the ordered result envelopes (fan-in).
@@ -96,17 +99,49 @@ Azure resources and model usage incur charges.
    VS Code and send the **Local** request. The initial response acknowledges
    the run and includes its `workflow_id`; it does not contain the final report.
 
-6. For a REST invocation, retrieve workflow state through the runtime's
-   `GET /agents/{slug}/workflows` endpoint and match the returned
-   `workflow_id`. The agent slug is derived from the `.agent.md` filename.
-   Alternatively, open the built-in chat UI at `http://localhost:7071/`, submit
-   the sample expenses in a chat message, and observe the live progress card
-   and completion notification there.
+6. For a REST invocation, note the `x-ms-session-id` response header and the
+   `workflow_id` in the response body. Use the same session ID to retrieve
+   workflow state. For example, run the following in PowerShell, replacing
+   both IDs with the values from your request:
+
+   ```powershell
+   $headers = @{ "x-ms-session-id" = "<session-id>" }
+   $uri = "http://localhost:7071/agents/expense_check/workflow-status?workflow_id=<workflow-id>"
+
+   $result = Invoke-RestMethod -Uri $uri -Headers $headers
+   $result.output.results.report | ConvertTo-Json -Depth 20
+   ```
+
+   The command parses the JSON response so Japanese text is displayed instead
+   of Unicode escape sequences. Check `$result.runtime_status` if the report
+   is not yet available; retry after completion and inspect the host logs if
+   the workflow failed. The agent slug `expense_check` is derived from the
+   `.agent.md` filename.
 
 The sample request has two expenses: a 2,400 JPY meal with a receipt and a
 3,800 JPY meal without one. The final report should mark the first as
 `no_issues_found` and include both the 800 JPY over-limit and missing-receipt
 reasons for the second.
+
+### Try the built-in chat UI
+
+As an alternative to the REST request, while the Functions host is running:
+
+1. Open [http://localhost:7071/agents/expense_check/](http://localhost:7071/agents/expense_check/)
+   in a browser. `expense_check` is the slug derived from `expense-check.agent.md`.
+2. Enter the following message and select **Send**:
+
+   ```text
+   次の経費を申請前チェックしてください。
+
+   1. 2026年11月20日、食事代、昼食、2,400円、領収書あり
+   2. 2026年11月21日、食事代、夕食、3,800円、領収書なし
+   ```
+
+3. The agent acknowledges the start and returns a workflow ID. Watch the
+   progress card until it shows completion; the agent then summarizes the
+   result in the chat. The second expense should be marked for review for
+   both the 800 JPY overage and the missing receipt.
 
 Stop Functions and Azurite with `Ctrl+C` in their respective terminals, then
 deactivate the virtual environment:
