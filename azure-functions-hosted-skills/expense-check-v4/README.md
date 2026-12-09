@@ -1,0 +1,198 @@
+# Expense Check with Dynamic Workflows
+
+This sample builds on [expense-check](../expense-check/) and demonstrates the
+Dynamic Workflows feature of Azure Functions Hosted Skills. An HTTP request
+submits 1–50 expense items. The agent starts a workflow, which checks each item
+in parallel and builds a Japanese pre-submission report. It does not approve,
+reject, or pay expenses.
+
+```text
+HTTP POST /api/expense-check
+  -> agent starts a Dynamic Workflow and returns its workflow ID
+  -> Durable Functions runs one check task per expense in parallel
+  -> a final task combines the findings
+  -> the client retrieves the completed report asynchronously
+```
+
+The workflow uses one new Python module with three `@workflow_tool` handlers:
+`prepare_expenses`, `check_expense`, and `build_expense_report`. The sample
+keeps the v1 request shape and sample rules, but moves the rule checks into a
+deterministic tool so each workflow activity has a single, reproducible
+responsibility. It does not depend on the reusable Skill or total-calculation
+tool from later samples.
+
+## What this sample demonstrates
+
+- `workflows.enabled: true` enables Dynamic Workflows for the agent.
+- `for_each` expands the expense array into one workflow task per item.
+- Independent checks fan out in parallel; the report task waits for all of
+  them and consumes the ordered result envelopes (fan-in).
+- `start_workflow` is asynchronous: the HTTP invocation returns a workflow ID,
+  not the completed findings. The workflow continues if the caller disconnects.
+- The final workflow task returns the same `status` and `findings` shape as v1.
+
+The request schema accepts 1–50 items. Meal expenses up to 3,000 JPY with a
+receipt have no issues. Missing receipts and meals over the limit are flagged.
+The sample has no limit for transportation, lodging, supplies, or other
+categories, so those items are marked for review rather than assumed compliant.
+
+## Prerequisites
+
+- An Azure subscription and permission to create resources and role assignments.
+- [Azure Developer CLI](https://learn.microsoft.com/azure/developer/azure-developer-cli/install-azd) (`azd`) and [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) (`az`).
+- Python 3.13.
+- [Azure Functions Core Tools 4.x](https://learn.microsoft.com/azure/azure-functions/functions-run-local).
+- Docker Desktop to run Azurite locally; Durable Functions requires storage.
+- A region that supports Functions Flex Consumption and the configured Microsoft
+  Foundry model, with sufficient model quota.
+- VS Code and the [REST Client extension](https://marketplace.visualstudio.com/items?itemName=humao.rest-client) to send the sample request.
+
+Azure Functions Hosted Skills and Dynamic Workflows are preview features.
+Azure resources and model usage incur charges.
+
+## Run locally
+
+1. Sign in to Azure so the Foundry client can use `DefaultAzureCredential`:
+
+   ```powershell
+   az login
+   ```
+
+2. Start Azurite in a separate terminal:
+
+   ```powershell
+   docker run --rm -it -p 10000:10000 -p 10001:10001 -p 10002:10002 -v c:/azurite:/data mcr.microsoft.com/azure-storage/azurite:3.38.0
+   ```
+
+3. Create `src\local.settings.json` if it does not exist. Set the endpoint and
+   deployment name for a Foundry model you can access:
+
+   ```json
+   {
+     "IsEncrypted": false,
+     "Values": {
+       "FUNCTIONS_WORKER_RUNTIME": "python",
+       "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+       "AZURE_FUNCTIONS_AGENTS_PROVIDER": "foundry",
+       "FOUNDRY_PROJECT_ENDPOINT": "https://<foundry-account>.services.ai.azure.com/api/projects/<project>",
+       "FOUNDRY_MODEL": "<model-deployment-name>"
+     }
+   }
+   ```
+
+   `local.settings.json` is for local use only. Do not commit credentials.
+
+4. Install dependencies and start the Functions host:
+
+   ```powershell
+   cd azure-functions-hosted-skills\expense-check-v4\src
+   python -m venv .venv
+   .venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
+   func start
+   ```
+
+5. In another terminal, open [expense-check.http](src/expense-check.http) in
+   VS Code and send the **Local** request. The initial response acknowledges
+   the run and includes its `workflow_id`; it does not contain the final report.
+
+6. For a REST invocation, retrieve workflow state through the runtime's
+   `GET /agents/{slug}/workflows` endpoint and match the returned
+   `workflow_id`. The agent slug is derived from the `.agent.md` filename.
+   Alternatively, open the built-in chat UI at `http://localhost:7071/`, submit
+   the sample expenses in a chat message, and observe the live progress card
+   and completion notification there.
+
+The sample request has two expenses: a 2,400 JPY meal with a receipt and a
+3,800 JPY meal without one. The final report should mark the first as
+`no_issues_found` and include both the 800 JPY over-limit and missing-receipt
+reasons for the second.
+
+Stop Functions and Azurite with `Ctrl+C` in their respective terminals, then
+deactivate the virtual environment:
+
+```powershell
+deactivate
+```
+
+## Deploy to Azure
+
+The following example uses PowerShell. Run it from the repository root,
+replacing the subscription ID and environment name with your own values.
+
+```powershell
+cd azure-functions-hosted-skills\expense-check-v4
+
+az login
+azd auth login
+
+$subscriptionId = "<subscription-id>"
+az account set --subscription $subscriptionId
+
+azd env new expense-check-v4-demo
+azd env set AZURE_SUBSCRIPTION_ID $subscriptionId
+azd env set AZURE_LOCATION eastus2
+
+azd provision --preview
+azd up
+```
+
+`eastus2` is an example. Choose an allowed region from
+[main.bicep](infra/main.bicep) and check model availability and quota.
+`azd up` provisions real Azure resources. The deployment includes a Python
+3.13 Functions app, storage, a Microsoft Foundry project and model, managed
+identity, Application Insights, and Log Analytics.
+
+Use `azd deploy` after changing only app code, or `azd provision` after changing
+infrastructure. When the environment is no longer needed, verify the target
+environment and resources before running `azd down`.
+
+## Test the deployed API
+
+1. In the Azure portal, open the Function App and get a function key for the
+   `expense_check` function. A host key also works, but grants access to every
+   function in the app.
+2. Create or update `.env` beside [expense-check.http](src/expense-check.http):
+
+   ```dotenv
+   AZURE_FUNCTION_URL=https://<function-app-name>.azurewebsites.net
+   AZURE_FUNCTION_KEY=<function-key>
+   ```
+
+   REST Client reads these values for the Azure request. `.env` is excluded
+   from Git and Functions deployment, but it is not encrypted. Do not share or
+   commit the key.
+3. Send the **Azure** request in `expense-check.http`. As with the local call,
+   the response acknowledges the workflow start; retrieve the final result
+   asynchronously using the returned ID.
+
+## Test and customize
+
+Run the workflow-tool unit tests from the sample directory:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+| What to change | File |
+|---|---|
+| Workflow opt-in, request schema, and agent planning instructions | [expense-check.agent.md](src/expense-check.agent.md) |
+| Per-item validation and report assembly | [expense_workflow.py](src/tools/expense_workflow.py) |
+| Shared model configuration and timeout | [agents.config.yaml](src/agents.config.yaml) |
+| Infrastructure and Functions settings | [infra](infra/) |
+| Runtime and test dependencies | [requirements.txt](src/requirements.txt) |
+
+## Important behavior
+
+- The initial HTTP response is asynchronous. Do not expect it to contain the
+  completed findings; use the workflow ID to inspect progress and retrieve the
+  final result.
+- Each task is designed to be deterministic and side-effect-free, so retries
+  do not duplicate external actions. Do not use this sample to approve expenses
+  or trigger payments.
+- The LLM authors the workflow plan from the submitted batch. The sample is
+  intended for synthetic data and demonstrates workflow mechanics, not a
+  production expense-control system.
+- Dynamic Workflows are experimental. See the
+  [workflow documentation](https://azure.github.io/azure-functions-agents-runtime/workflows/)
+  for current API details and limits.
