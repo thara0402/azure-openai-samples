@@ -6,7 +6,7 @@ targetScope = 'subscription'
 param environmentName string
 
 @minLength(1)
-@description('Primary location for all resources. Must support Azure Functions Flex Consumption and the default Microsoft Foundry gpt-5.4-mini Global Standard deployment.')
+@description('Primary location for all resources. Must support Azure Functions Flex Consumption, Durable Task Scheduler, and the default Microsoft Foundry gpt-5.4-mini Global Standard deployment.')
 @allowed([
   'centralus'
   'eastus'
@@ -60,6 +60,8 @@ var tags = { 'azd-env-name': environmentName }
 var functionAppName = '${abbrs.webSitesFunctions}agents-${resourceToken}'
 var foundryAccountName = 'cog-${resourceToken}'
 var foundryProjectName = '${foundryAccountName}-proj'
+var schedulerName = 'dts-${resourceToken}'
+var taskHubName = 'expenses'
 var deploymentStorageContainerName = 'app-package-${take(functionAppName, 32)}-${take(toLower(uniqueString(functionAppName, resourceToken)), 7)}'
 var deployerPrincipalId = deployer().objectId
 var reasoningAppSettings = !empty(reasoningEffort) ? {
@@ -95,6 +97,19 @@ module foundry './app/foundry.bicep' = {
     modelName: foundryModelName
     modelVersion: foundryModelVersion
     deploymentCapacity: foundryDeploymentCapacity
+    managedIdentityPrincipalId: apiUserAssignedIdentity.outputs.principalId
+    deployerPrincipalId: deployerPrincipalId
+  }
+}
+
+module durableTaskScheduler './app/dts.bicep' = {
+  name: 'durableTaskScheduler'
+  scope: rg
+  params: {
+    name: schedulerName
+    taskHubName: taskHubName
+    location: location
+    tags: tags
     managedIdentityPrincipalId: apiUserAssignedIdentity.outputs.principalId
     deployerPrincipalId: deployerPrincipalId
   }
@@ -139,6 +154,8 @@ module api './app/api.bicep' = {
       FOUNDRY_MODEL: foundry.outputs.modelDeploymentName
       AZURE_CLIENT_ID: apiUserAssignedIdentity.outputs.clientId
       ENABLE_MULTIPLATFORM_BUILD: 'true'
+      DURABLE_TASK_SCHEDULER_CONNECTION_STRING: 'Endpoint=${durableTaskScheduler.outputs.endpoint};Authentication=ManagedIdentity;ClientID=${apiUserAssignedIdentity.outputs.clientId}'
+      TASKHUB_NAME: durableTaskScheduler.outputs.taskHubName
     }, reasoningAppSettings)
   }
 }
@@ -201,5 +218,9 @@ module monitoring 'br/public:avm/res/insights/component:0.4.1' = {
 
 output AZURE_LOCATION string = location
 output AZURE_FUNCTION_NAME string = api.outputs.SERVICE_API_NAME
+output DURABLE_TASK_SCHEDULER_NAME string = durableTaskScheduler.outputs.name
+output DURABLE_TASK_SCHEDULER_ENDPOINT string = durableTaskScheduler.outputs.endpoint
+output TASKHUB_NAME string = durableTaskScheduler.outputs.taskHubName
+output DTS_DASHBOARD_URL string = durableTaskScheduler.outputs.dashboardUrl
 output FOUNDRY_PROJECT_ENDPOINT string = foundry.outputs.projectEndpoint
 output FOUNDRY_MODEL string = foundry.outputs.modelDeploymentName

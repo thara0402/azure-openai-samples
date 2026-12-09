@@ -45,15 +45,22 @@ categories, so those items are marked for review rather than assumed compliant.
 - [Azure Developer CLI](https://learn.microsoft.com/azure/developer/azure-developer-cli/install-azd) (`azd`) and [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) (`az`).
 - Python 3.13.
 - [Azure Functions Core Tools 4.x](https://learn.microsoft.com/azure/azure-functions/functions-run-local).
-- Docker Desktop to run Azurite locally; Durable Functions requires storage.
-- A region that supports Functions Flex Consumption and the configured Microsoft
-  Foundry model, with sufficient model quota.
+- Docker Desktop to run Azurite and the Durable Task Scheduler emulator locally.
+  Azurite is still required for the Functions host's storage.
+- A region that supports Functions Flex Consumption, Durable Task Scheduler,
+  and the configured Microsoft Foundry model, with sufficient model quota.
 - VS Code and the [REST Client extension](https://marketplace.visualstudio.com/items?itemName=humao.rest-client) to send the sample request.
 
 Azure Functions Hosted Skills and Dynamic Workflows are preview features.
 Azure resources and model usage incur charges.
 
 ## Run locally
+
+From the repository root, switch to the sample directory:
+
+```powershell
+cd azure-functions-hosted-skills\expense-check-v4
+```
 
 1. Sign in to Azure so the Foundry client can use `DefaultAzureCredential`:
 
@@ -67,8 +74,21 @@ Azure resources and model usage incur charges.
    docker run --rm -it -p 10000:10000 -p 10001:10001 -p 10002:10002 -v c:/azurite:/data mcr.microsoft.com/azure-storage/azurite:3.38.0
    ```
 
-3. Create `src\local.settings.json` if it does not exist. Set the endpoint and
-   deployment name for a Foundry model you can access:
+3. Start the Durable Task Scheduler emulator in another terminal and leave it
+   running:
+
+   ```powershell
+   docker run --rm -it -p 8080:8080 -p 8082:8082 mcr.microsoft.com/dts/dts-emulator:v0.0.9
+   ```
+
+   The scheduler listens on port 8080 and its dashboard is available at
+   [http://localhost:8082](http://localhost:8082). The emulator exposes the
+   `default` task hub. Its workflow history is lost when the container stops.
+
+4. Create `src\local.settings.json` if it does not exist, using the example
+   below. If it already exists, preserve your existing settings and add the
+   two scheduler entries shown below to its `Values` object. Set the endpoint
+   and deployment name for a Foundry model you can access:
 
    ```json
    {
@@ -76,6 +96,8 @@ Azure resources and model usage incur charges.
      "Values": {
        "FUNCTIONS_WORKER_RUNTIME": "python",
        "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+       "DURABLE_TASK_SCHEDULER_CONNECTION_STRING": "Endpoint=http://localhost:8080;Authentication=None",
+       "TASKHUB_NAME": "default",
        "AZURE_FUNCTIONS_AGENTS_PROVIDER": "foundry",
        "FOUNDRY_PROJECT_ENDPOINT": "https://<foundry-account>.services.ai.azure.com/api/projects/<project>",
        "FOUNDRY_MODEL": "<model-deployment-name>"
@@ -83,23 +105,25 @@ Azure resources and model usage incur charges.
    }
    ```
 
+   The DTS provider is configured in `host.json`. Azure uses a managed
+   scheduler rather than the local emulator.
    `local.settings.json` is for local use only. Do not commit credentials.
 
-4. Install dependencies and start the Functions host:
+5. Install dependencies and start the Functions host:
 
    ```powershell
-   cd azure-functions-hosted-skills\expense-check-v4\src
+   cd src
    python -m venv .venv
    .venv\Scripts\Activate.ps1
    pip install -r requirements.txt
    func start
    ```
 
-5. In another terminal, open [expense-check.http](src/expense-check.http) in
+6. In another terminal, open [expense-check.http](src/expense-check.http) in
    VS Code and send the **Local** request. The initial response acknowledges
    the run and includes its `workflow_id`; it does not contain the final report.
 
-6. For a REST invocation, note the `x-ms-session-id` response header and the
+7. For a REST invocation, note the `x-ms-session-id` response header and the
    `workflow_id` in the response body. Use the same session ID to retrieve
    workflow state. For example, run the following in PowerShell, replacing
    both IDs with the values from your request:
@@ -117,6 +141,11 @@ Azure resources and model usage incur charges.
    is not yet available; retry after completion and inspect the host logs if
    the workflow failed. The agent slug `expense_check` is derived from the
    `.agent.md` filename.
+
+   To inspect the durable steps, open the emulator dashboard, select the
+   `default` task hub, and search for the `workflow_id`. The host output should
+   also list `agents_workflow_orchestrator`, `agents_workflow_run_tool`, and
+   `agents_workflow_run_sub_agent`.
 
 The sample request has two expenses: a 2,400 JPY meal with a receipt and a
 3,800 JPY meal without one. The final report should mark the first as
@@ -143,8 +172,8 @@ As an alternative to the REST request, while the Functions host is running:
    result in the chat. The second expense should be marked for review for
    both the 800 JPY overage and the missing receipt.
 
-Stop Functions and Azurite with `Ctrl+C` in their respective terminals, then
-deactivate the virtual environment:
+Stop Functions, the scheduler emulator, and Azurite with `Ctrl+C` in their
+respective terminals, then deactivate the virtual environment:
 
 ```powershell
 deactivate
@@ -173,14 +202,28 @@ azd up
 ```
 
 `eastus2` is an example. Choose an allowed region from
-[main.bicep](infra/main.bicep) and check model availability and quota.
+[main.bicep](infra/main.bicep) and check model availability and quota. Check
+the current Durable Task Scheduler regions with:
+
+```powershell
+az provider show --namespace Microsoft.DurableTask --query "resourceTypes[?resourceType=='schedulers'].locations | [0]" --output table
+```
+
 `azd up` provisions real Azure resources. The deployment includes a Python
 3.13 Functions app, storage, a Microsoft Foundry project and model, managed
-identity, Application Insights, and Log Analytics.
+identity, a Consumption Durable Task Scheduler with an `expenses` task hub,
+Application Insights, and Log Analytics. The scheduler permits public network
+access (`0.0.0.0/0`); access to workflow data requires Microsoft Entra ID and
+the assigned Durable Task Data Contributor role.
 
 Use `azd deploy` after changing only app code, or `azd provision` after changing
 infrastructure. When the environment is no longer needed, verify the target
 environment and resources before running `azd down`.
+
+To inspect workflow runs, open the URL returned by
+`azd env get-value DTS_DASHBOARD_URL` and search for the workflow ID. The
+deploying user is assigned Durable Task Data Contributor on the scheduler.
+Role assignments can take several minutes to propagate.
 
 ## Test the deployed API
 
