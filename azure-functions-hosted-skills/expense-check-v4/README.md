@@ -125,22 +125,22 @@ cd azure-functions-hosted-skills\expense-check-v4
 
 7. For a REST invocation, note the `x-ms-session-id` response header and the
    `workflow_id` in the response body. Use the same session ID to retrieve
-   workflow state. For example, run the following in PowerShell, replacing
-   both IDs with the values from your request:
+   workflow state. To use REST Client, add or update these values in `.env`
+   beside [expense-check.http](src/expense-check.http), replacing the
+   placeholders with the values from your request:
 
-   ```powershell
-   $headers = @{ "x-ms-session-id" = "<session-id>" }
-   $uri = "http://localhost:7071/agents/expense_check/workflow-status?workflow_id=<workflow-id>"
-
-   $result = Invoke-RestMethod -Uri $uri -Headers $headers
-   $result.output.results.report | ConvertTo-Json -Depth 20
+   ```dotenv
+   EXPENSE_SESSION_ID=<session-id>
+   EXPENSE_WORKFLOW_ID=<workflow-id>
    ```
 
-   The command parses the JSON response so Japanese text is displayed instead
-   of Unicode escape sequences. Check `$result.runtime_status` if the report
-   is not yet available; retry after completion and inspect the host logs if
-   the workflow failed. The agent slug `expense_check` is derived from the
-   `.agent.md` filename.
+   Send the **Local workflow status** request in `expense-check.http`.
+   If REST Client displays Japanese text as Unicode escape sequences, enable
+   **Rest-client: Decode Escaped Unicode Characters** in VS Code settings
+   (`"rest-client.decodeEscapedUnicodeCharacters": true`) and resend the request.
+   Check `runtime_status` in the response if the report is not yet available;
+   resend the request after completion and inspect the host logs if the workflow
+   failed. The agent slug `expense_check` is derived from the `.agent.md` filename.
 
    To inspect the durable steps, open the emulator dashboard, select the
    `default` task hub, and search for the `workflow_id`. The host output should
@@ -243,6 +243,19 @@ Role assignments can take several minutes to propagate.
 3. Send the **Azure** request in `expense-check.http`. As with the local call,
    the response acknowledges the workflow start; retrieve the final result
    asynchronously using the returned ID.
+4. To send **Azure workflow status**, add or update these `.env` values using
+   the session ID response header and workflow ID from the Azure request:
+
+   ```dotenv
+   EXPENSE_SESSION_ID=<session-id>
+   EXPENSE_WORKFLOW_ID=<workflow-id>
+   AZURE_FUNCTION_KEY=<host-key>
+   ```
+
+   Both Azure requests read `AZURE_FUNCTION_KEY`. Use a host key to authorize
+   both functions with the same value; a function-specific key for
+   `expense_check` does not authorize the separate workflow-status function.
+   Replace the IDs when switching between local and Azure requests.
 
 ## Test and customize
 

@@ -21,6 +21,10 @@ Content-Type: application/json; charset=utf-8
   ]
 }
 
+### Local workflow status
+GET http://localhost:7071/agents/expense_check/workflow-status?workflow_id={{$dotenv EXPENSE_WORKFLOW_ID}}
+x-ms-session-id: {{$dotenv EXPENSE_SESSION_ID}}
+
 ### Azure
 POST {{$dotenv AZURE_FUNCTION_URL}}/api/expense-check
 Content-Type: application/json; charset=utf-8
@@ -44,3 +48,8 @@ x-functions-key: {{$dotenv AZURE_FUNCTION_KEY}}
     }
   ]
 }
+
+### Azure workflow status
+GET {{$dotenv AZURE_FUNCTION_URL}}/agents/expense_check/workflow-status?workflow_id={{$dotenv EXPENSE_WORKFLOW_ID}}
+x-ms-session-id: {{$dotenv EXPENSE_SESSION_ID}}
+x-functions-key: {{$dotenv AZURE_FUNCTION_KEY}}
