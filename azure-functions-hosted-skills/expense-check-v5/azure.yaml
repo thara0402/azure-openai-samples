@@ -1,0 +1,6 @@
+name: expense-check-v5
+services:
+  api:
+    project: ./src
+    language: python
+    host: function
