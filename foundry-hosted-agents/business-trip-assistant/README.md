@@ -71,17 +71,15 @@ The following steps perform a **source code deployment** using an existing Found
    azd ai agent init -m $manifest -p "<project-resource-id>" -d "<model-deployment-name>" --deploy-mode code
    ```
 
-   After initialization, move into the newly created `business-trip-assistant` folder. Check the initialization output as well.
+   After initialization, move into the newly created `business-trip-assistant` folder.
 
-3. Check the configuration, set the model deployment name, and provision and deploy the resources. Even when using an existing project, `azd provision` may modify Azure resources according to the configuration. If an agent with the same name already exists, `azd deploy` creates a new version.
+3. Set the model deployment name for this `azd` environment, then provision and deploy. Even when using an existing project, `azd provision` may modify Azure resources according to the configuration. If an agent with the same name already exists, `azd deploy` creates a new version.
 
    ```powershell
    Set-Location .\business-trip-assistant
-   azd env get-values
    azd env set AZURE_AI_MODEL_DEPLOYMENT_NAME "<model-deployment-name>"
    azd provision
    azd deploy
-   azd ai agent show
    ```
 
 4. After deployment, check the agent in the **Microsoft Foundry portal**. If the `azd deploy` output includes an **Agent playground (portal)** link, open it. Otherwise, open the target project in the [Foundry portal](https://ai.azure.com), select `business-trip-assistant` under **Build > Agents**, and open the Playground.
