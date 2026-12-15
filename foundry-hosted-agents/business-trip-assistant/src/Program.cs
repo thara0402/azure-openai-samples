@@ -21,7 +21,7 @@ AIAgent agent = new AIProjectClient(settings.ProjectEndpoint, new DefaultAzureCr
             """);
 
 var builder = AgentHost.CreateBuilder(args);
-builder.Services.AddFoundryResponses(agent);
+builder.WebApplicationBuilder.AddFoundryResponses(agent);
 builder.RegisterProtocol("responses", endpoints => endpoints.MapFoundryResponses());
 
 var app = builder.Build();
