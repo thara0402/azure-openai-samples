@@ -6,7 +6,7 @@ This introductory Microsoft Foundry Hosted Agent sample suggests a simple busine
 
 ```text
 Client
-  └─ Responses API → Agent Framework Responses host
+  └─ Responses API → ASP.NET Core Responses host
                        └─ Business trip planning agent → Foundry model
 ```
 
@@ -39,10 +39,11 @@ az login
 $env:FOUNDRY_PROJECT_ENDPOINT = "https://<account>.services.ai.azure.com/api/projects/<project>"
 $env:AZURE_AI_MODEL_DEPLOYMENT_NAME = "<model-deployment-name>"
 $env:AZURE_TOKEN_CREDENTIALS = "dev"
+$env:ASPNETCORE_URLS = "http://localhost:8088"
 dotnet run --project .\src\BusinessTripAssistant.csproj
 ```
 
-`AZURE_TOKEN_CREDENTIALS=dev` is for local development and tells `DefaultAzureCredential` to use developer credentials. Do not set it on the Hosted Agent. The server uses port `8088` by default.
+`AZURE_TOKEN_CREDENTIALS=dev` is for local development and tells `DefaultAzureCredential` to use developer credentials. Do not set it on the Hosted Agent. `ASPNETCORE_URLS` sets the local server URL to match `src/local.http`; it is not required for deployment.
 
 Open `src/local.http` in VS Code and click **Send Request** above each local request. First check readiness, then request a business trip plan. Verify that `/readiness` returns a successful response and that the Responses JSON contains a plan. The output varies with each request.
 
