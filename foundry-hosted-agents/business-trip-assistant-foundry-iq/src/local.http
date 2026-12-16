@@ -1,0 +1,29 @@
+### Readiness
+GET http://localhost:8088/readiness
+
+### 1. Foundry IQ で社内規程のみ検索
+POST http://localhost:8088/responses
+Content-Type: application/json
+
+{
+  "input": "サンフランシスコへの出張で、宿泊費の上限と精算に必要な書類を、社内文書の文書名と条項を示して教えてください。",
+  "stream": false
+}
+
+### 2. Part 2 と同じ出張条件で社内規程と Web の両方を検索
+POST http://localhost:8088/responses
+Content-Type: application/json
+
+{
+  "input": "2027年6月9日〜10日にサンフランシスコで開催される Microsoft Build に参加するため、東京から出張します。6月7日に出発し、6月12日に帰国する予定です。予算は航空券と宿泊費を合わせて70万円です。サンフランシスコ国際空港から市内への公共交通機関でのアクセスをWeb検索で調べ、参照元のURLを示してください。また、社内規程を検索して宿泊費の上限と精算に必要な書類を確認し、文書名と条項を示してください。交通と宿泊を含む出張計画を、架空の概算費用の内訳と合計を示して提案してください。宿泊日数は仮定を明記し、1泊あたりの宿泊費と社内上限を比較してください。イベントの日程と場所は確定情報として扱わないでください。",
+  "stream": false
+}
+
+### 規程にない事項
+POST http://localhost:8088/responses
+Content-Type: application/json
+
+{
+  "input": "海外出張のレンタカー代の精算上限はいくらですか。社内規程を確認してください。",
+  "stream": false
+}

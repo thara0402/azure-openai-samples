@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+name: business-trip-assistant-foundry-iq
+services:
+  ai-project:
+    host: azure.ai.project
+  business-trip-assistant-foundry-iq:
+    project: src
+    host: azure.ai.agent
+    language: csharp
+    uses:
+      - ai-project
+    codeConfiguration:
+      dependencyResolution: remote_build
+      entryPoint: BusinessTripAssistant.dll
+      runtime: dotnet_10
+    env:
+      AZURE_AI_MODEL_DEPLOYMENT_NAME: ${AZURE_AI_MODEL_DEPLOYMENT_NAME}
+      TOOLBOX_NAME: ${TOOLBOX_NAME}
+    container:
+      resources:
+        cpu: "0.5"
+        memory: 1Gi
+    kind: hosted
+    name: business-trip-assistant-foundry-iq
+    description: A business trip assistant with web search and Foundry IQ.
+    protocols:
+      - protocol: responses
+        version: 2.0.0
