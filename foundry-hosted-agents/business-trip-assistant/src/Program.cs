@@ -1,4 +1,3 @@
-using Azure.AI.AgentServer.Core;
 using Azure.AI.Projects;
 using Azure.Identity;
 using Microsoft.Agents.AI;
@@ -20,9 +19,9 @@ AIAgent agent = new AIProjectClient(settings.ProjectEndpoint, new DefaultAzureCr
             リアルタイム情報の検索や予約はできません。予約を行ったと主張しないでください。
             """);
 
-var builder = AgentHost.CreateBuilder(args);
-builder.WebApplicationBuilder.AddFoundryResponses(agent);
-builder.RegisterProtocol("responses", endpoints => endpoints.MapFoundryResponses());
+var builder = WebApplication.CreateBuilder(args);
+builder.AddFoundryResponses(agent);
 
 var app = builder.Build();
+app.MapFoundryResponses();
 app.Run();
