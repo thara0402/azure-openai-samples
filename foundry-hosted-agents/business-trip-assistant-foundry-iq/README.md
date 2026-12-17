@@ -129,36 +129,31 @@ The first Toolbox version becomes the default. **If a Toolbox with the same name
 
 ## 4. Deploy the Hosted Agent to an existing Foundry project
 
-Initialize in a separate empty working directory and specify the existing **Foundry project resource ID**. The `infra` directory copied during initialization contains the Bicep used to prepare Storage and Search in step 1. Move it aside **only in the working directory** so that `azd provision` does not mistake it for Foundry infrastructure. The original sample's `infra` is not changed.
+Copy only the agent manifest and source files to a temporary directory, then initialize from that copy in a separate empty working directory. Specify the existing **Foundry project resource ID**. The sample's `infra` directory is not copied, so the Storage and Search Bicep from step 1 will not be used by `azd provision`.
 
 ```powershell
-$manifest = (Resolve-Path .\azure.yaml).Path
 $work = Join-Path $env:TEMP "business-trip-foundry-iq-work"
-New-Item -ItemType Directory -Path $work
-Set-Location $work
+$source = Join-Path $work "source"
+$init = Join-Path $work "init"
+New-Item -ItemType Directory -Path $work -ErrorAction Stop
+New-Item -ItemType Directory -Path $source, (Join-Path $source "src"), $init -ErrorAction Stop
+Copy-Item -LiteralPath (Join-Path $sample "azure.yaml") -Destination $source -ErrorAction Stop
+@(".agentignore", "AgentSettings.cs", "BusinessTripAssistant.csproj", "Program.cs") | ForEach-Object {
+  Copy-Item -LiteralPath (Join-Path $sample "src\$_") -Destination (Join-Path $source "src") -ErrorAction Stop
+}
+$manifest = Join-Path $source "azure.yaml"
+Set-Location $init -ErrorAction Stop
 azd ai agent init -m $manifest -p "<existing-foundry-project-resource-id>" `
   -d $env:AZURE_AI_MODEL_DEPLOYMENT_NAME --deploy-mode code
 if ($LASTEXITCODE -ne 0) { throw "Agent initialization failed." }
 Set-Location .\business-trip-assistant-foundry-iq -ErrorAction Stop
-
-if (Test-Path .\infra) {
-  $originalBicep = Join-Path $sample "infra\main.bicep"
-  if (-not (Test-Path .\infra\main.bicep) -or
-      (Get-FileHash .\infra\main.bicep).Hash -ne (Get-FileHash $originalBicep).Hash) {
-    throw "The working directory's infra differs from the sample. Inspect it before proceeding."
-  }
-  if (Test-Path .\infra-knowledge-prepared) {
-    throw "The infra backup already exists. Inspect it before proceeding."
-  }
-  Rename-Item .\infra infra-knowledge-prepared -ErrorAction Stop
-}
 
 azd env set AZURE_AI_MODEL_DEPLOYMENT_NAME $env:AZURE_AI_MODEL_DEPLOYMENT_NAME
 azd env set TOOLBOX_NAME $env:TOOLBOX_NAME
 azd provision --preview
 ```
 
-Review the target existing project and changes in the preview before deploying. `azd provision` targets the Foundry configuration and does not rerun the Storage and Search Bicep moved aside above.
+If the temporary working directory already exists, inspect it and choose a different path before retrying. Review the target existing project and changes in the preview before deploying.
 
 ```powershell
 azd provision
