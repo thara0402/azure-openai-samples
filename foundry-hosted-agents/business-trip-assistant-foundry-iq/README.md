@@ -33,13 +33,26 @@ The following examples use PowerShell. Run them from this folder and replace the
 
 ## 1. Prepare Azure resources
 
-Sign in to the same tenant using `az login` and `azd auth login`, then select the target with `az account set --subscription "<subscription-id>"`. Select the same subscription in `azd`.
+Sign in to the tenant that owns the existing Foundry project and select its subscription.
+
+```powershell
+$tenantId = "<foundry-resource-tenant-id>"
+$subscriptionId = "<foundry-resource-subscription-id>"
+$env:AZURE_DEV_USER_AGENT = "microsoft_foundry_skill"
+az login --tenant $tenantId
+if ($LASTEXITCODE -ne 0) { throw "Azure CLI sign-in failed." }
+az account set --subscription $subscriptionId
+if ($LASTEXITCODE -ne 0) { throw "Subscription selection failed." }
+azd auth login --tenant-id $tenantId
+if ($LASTEXITCODE -ne 0) { throw "Azure Developer CLI sign-in failed." }
+```
 
 ```powershell
 $sample = (Get-Location).Path
 $resourceGroup = "rg-trip-iq-sample"
 $location = "japaneast"
 $foundryAccountId = "<existing-foundry-account-resource-id>"
+$foundryProjectId = "<existing-foundry-project-resource-id>"
 $env:FOUNDRY_PROJECT_ENDPOINT = "https://<account>.services.ai.azure.com/api/projects/<project>"
 $env:AZURE_OPENAI_ENDPOINT = "https://<existing-foundry-account>.openai.azure.com"
 $env:AZURE_AI_MODEL_DEPLOYMENT_NAME = "<chat-deployment-name>"
@@ -49,7 +62,20 @@ $env:AZURE_EMBEDDING_MODEL_NAME = "<embedding-model-name>"
 $env:AZURE_TOKEN_CREDENTIALS = "dev"
 ```
 
-The Foundry account ID is the `Microsoft.CognitiveServices/accounts` ID, not the project ID. The endpoint and both models must belong to that account.
+The Foundry account ID is the `Microsoft.CognitiveServices/accounts` ID; the project ID is the full `Microsoft.CognitiveServices/accounts/projects` ID. Both must belong to the selected subscription, and the endpoint and models must belong to that account.
+
+Create a dedicated local azd environment before creating the connection. The connections extension uses its subscription to resolve the resource tenant; without an active environment it can use a different tenant and fail with `Tenant provided in token does not match resource token`. The project ID also allows the extension to discover the ARM context when creating the first connection.
+
+```powershell
+azd env new trip-iq-local --subscription $subscriptionId
+if ($LASTEXITCODE -ne 0) { throw "Could not create the azd environment; choose an unused name and retry." }
+azd env set AZURE_SUBSCRIPTION_ID $subscriptionId
+if ($LASTEXITCODE -ne 0) { throw "Could not set the azd subscription." }
+azd env set AZURE_AI_PROJECT_ID $foundryProjectId
+if ($LASTEXITCODE -ne 0) { throw "Could not set the azd project ID." }
+```
+
+This creates and selects a local environment; it does not deploy Azure resources. Choose a different name if `trip-iq-local` already exists, rather than changing an unrelated environment.
 
 **Do not reuse an existing resource group.** Run the following check before deploying. Bicep also creates role assignments.
 
@@ -116,7 +142,6 @@ Choose dedicated names for the connection and Toolbox. Do not modify an existing
 $env:KB_MCP_ENDPOINT = "<knowledge-base-mcp-endpoint>"
 $env:KB_CONNECTION_NAME = "trip-iq-mcp"
 $env:TOOLBOX_NAME = "trip-iq-tools"
-$env:AZURE_DEV_USER_AGENT = "microsoft_foundry_skill"
 azd ai connection create $env:KB_CONNECTION_NAME --kind remote-tool `
   --target $env:KB_MCP_ENDPOINT --auth-type agentic-identity `
   --audience "https://search.azure.com" --metadata "ApiType=Azure" `
@@ -143,7 +168,7 @@ Copy-Item -LiteralPath (Join-Path $sample "azure.yaml") -Destination $source -Er
 }
 $manifest = Join-Path $source "azure.yaml"
 Set-Location $init -ErrorAction Stop
-azd ai agent init -m $manifest -p "<existing-foundry-project-resource-id>" `
+azd ai agent init -m $manifest -p $foundryProjectId `
   -d $env:AZURE_AI_MODEL_DEPLOYMENT_NAME --deploy-mode code
 if ($LASTEXITCODE -ne 0) { throw "Agent initialization failed." }
 Set-Location .\business-trip-assistant-foundry-iq -ErrorAction Stop
