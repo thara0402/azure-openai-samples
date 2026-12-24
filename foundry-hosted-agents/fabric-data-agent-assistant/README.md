@@ -51,16 +51,6 @@ https://api.fabric.microsoft.com/v1/mcp/workspaces/<workspace-id>/dataagents/<da
 ```
 
 ワークスペースのネットワーク構成や OneLake の探索結果により URL は異なることがあります。
-このハンズオンで確認した Data Agent の MCP URL と Audience は次です。
-
-```text
-MCP URL:
-https://api.fabric.microsoft.com/v1/mcp/workspaces/c1a30104-2fb5-4d1d-a2de-267e958b43f1/dataagents/0544b7db-57d0-4449-9ae6-7f5bfff87988/agent
-
-Audience:
-https://analysis.windows.net/powerbi/api
-```
-
 委任スコープを明示する場合は、次を使用します。
 
 ```text
