@@ -22,3 +22,9 @@
 | MCP extension | Multi Agent for Azure Functions MCP extension with SSE | [Azure Functions MCP Extension](./azure-functions-mcp-multi-agent-sse/README.md) |
 | MCP extension | Multi Agent for Azure Functions MCP extension with Streamable HTTP | [Azure Functions MCP Extension](./azure-functions-mcp-multi-agent/README.md) |
 | Hosted skills | Azure Functions Hosted Skills | [Sample Applications](./azure-functions-hosted-skills/README.md) |
+
+### Microsoft Foundry
+
+| Subcategory | Capability | Sample app |
+| --- | --- | --- |
+| Hosted agents | Microsoft Foundry Hosted Agents | [Sample Applications](./foundry-hosted-agents/README.md) |
