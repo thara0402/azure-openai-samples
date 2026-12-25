@@ -1,73 +1,69 @@
-# Fabric Data Agent を使用する Hosted Agent
+# Hosted Agent Using a Fabric Data Agent
 
-このサンプルは、公開済みの Fabric Data Agent を Microsoft Foundry の **Fabric IQ（プレビュー）** と
-**Toolbox** 経由で利用する .NET Hosted Agent です。ハンズオンで作成済みの Data Agent を前提とします。
+This sample uses a published Fabric Data Agent through Microsoft Foundry **Fabric IQ (preview)** and a **Toolbox** from a .NET Hosted Agent. It assumes that you have already created a Data Agent in a hands-on exercise.
 
 ```text
-利用者
+User
   -> Foundry Responses API
   -> Hosted Agent
   -> Foundry Toolbox
   -> Fabric IQ (Fabric Data Agent MCP)
-  -> 公開済み Fabric Data Agent
-  -> セマンティックモデル / Lakehouse
+  -> Published Fabric Data Agent
+  -> Semantic model / Lakehouse
 ```
 
-## 構成
+## Structure
 
-| パス | 説明 |
+| Path | Description |
 |---|---|
-| `setup-toolbox/` | Fabric IQ 接続を参照する Toolbox バージョンを作成 |
-| `src/` | Toolbox を読み込む Hosted Agent |
-| `src/local.http` | ローカルの準備状態と Data Agent 質問の確認 |
-| `tests/` | 環境変数と設定検証 |
-| `azure.yaml` | Foundry へのコードデプロイ設定 |
+| `setup-toolbox/` | Creates a Toolbox version that references the Fabric IQ connection |
+| `src/` | Hosted Agent that loads the Toolbox |
+| `src/local.http` | Checks local readiness and sends questions to the Data Agent |
+| `tests/` | Validates environment variables and configuration |
+| `azure.yaml` | Configures code deployment to Foundry |
 
-## 前提
+## Prerequisites
 
-- ハンズオンで作成し、Fabric 上で公開済みの Data Agent
-- 有料 F2 以上、または Fabric が有効な Power BI Premium P1 以上の容量
-- Foundry プロジェクトとデプロイ済みチャットモデル
-- .NET 10 SDK、Azure CLI、Azure Developer CLI (`azd`)
-- Foundry プロジェクトへの接続作成権限と、Fabric の利用者権限
-- 利用者は Data Agent と元データへの権限を持つこと
+- A Data Agent created and published on Fabric
+- A paid F2 or larger Fabric capacity, or Power BI Premium P1 or larger with Fabric enabled
+- A Foundry project and a deployed chat model
+- .NET 10 SDK, Azure CLI, and Azure Developer CLI (`azd`)
+- Permission to create connections in the Foundry project and permission to use Fabric
+- The user must have access to the Data Agent and its underlying data
 
-Fabric IQ はプレビューです。実行には Fabric の容量・ライセンスやテナント設定が必要な場合があります。
-利用者ごとの権限を維持するには、接続に Microsoft Entra の利用者委任を設定します。
+Fabric IQ is in preview. Fabric capacity, licensing, and tenant settings may be required to run it. To preserve per-user permissions, configure the connection with Microsoft Entra user delegation.
 
-## 1. 必要な値を確認
+## 1. Gather the required values
 
-Fabric で公開済み Data Agent を開き、次を確認します。
+Open the published Data Agent in Fabric and gather the following values:
 
 - `FABRIC_WORKSPACE_ID`
 - `FABRIC_DATA_AGENT_ID`
-- OneLake Catalog またはエンドポイント探索で取得した Data Agent MCP URL
-- MCP URL の認証 audience
+- The Data Agent MCP URL obtained from OneLake Catalog or endpoint discovery
+- The authentication audience for the MCP URL
 
-通常の公開済み Data Agent の既存 MCP パターンは次の形式です。
+A commonly used MCP URL pattern for an existing published Data Agent is:
 
 ```text
 https://api.fabric.microsoft.com/v1/mcp/workspaces/<workspace-id>/dataagents/<data-agent-id>/agent
 ```
 
-ワークスペースのネットワーク構成や OneLake の探索結果により URL は異なることがあります。
-委任スコープを明示する場合は、次を使用します。
+The URL may vary based on the workspace network configuration or OneLake discovery results. If you need to specify the delegation scope, use:
 
 ```text
 https://analysis.windows.net/powerbi/api/DataAgent.Execute.All
 ```
 
-Workspace-level private link を使用している場合は、`api.fabric.microsoft.com`ではなく
-OneLake endpoint discovery または Foundry の接続画面が返す workspace 固有の host を使用します。
+When using a workspace-level private link, do not use `api.fabric.microsoft.com`. Use the workspace-specific host returned by OneLake endpoint discovery or the Foundry connection page instead.
 
-## 2. Microsoft Entra の利用者委任接続を作成
+## 2. Create a Microsoft Entra user-delegation connection
 
-次の例では、接続名を `fabric-data-agent-read` とします。
+The following example uses `fabric-data-agent-read` as the connection name.
 
 ```powershell
 $env:FOUNDRY_PROJECT_ENDPOINT = "https://<account>.services.ai.azure.com/api/projects/<project>"
 $env:FABRIC_IQ_CONNECTION_NAME = "fabric-data-agent-read"
-$env:FABRIC_IQ_SERVER_URL = "<endpoint-discoveryで取得した完全なData-Agent-MCP-URL>"
+$env:FABRIC_IQ_SERVER_URL = "<complete-data-agent-mcp-url-from-endpoint-discovery>"
 $env:FABRIC_IQ_AUDIENCE = "https://analysis.windows.net/powerbi/api"
 
 azd ai connection create $env:FABRIC_IQ_CONNECTION_NAME `
@@ -78,15 +74,13 @@ azd ai connection create $env:FABRIC_IQ_CONNECTION_NAME `
   --project-endpoint $env:FOUNDRY_PROJECT_ENDPOINT
 ```
 
-`UserEntraToken` は、Agent リクエストを呼び出した利用者の Microsoft Entra コンテキストを
-Fabric に引き継ぐ構成です。利用者ごとに、Data Agent と元データへの権限が必要です。
+`UserEntraToken` passes the Microsoft Entra context of the user who calls the Agent request to Fabric. Each user must have access to the Data Agent and its underlying data.
 
-利用者委任の代わりに共有サービス IDを使う構成は、このサンプルの推奨ではありません。
-それを使う場合、利用者ごとの RLS/CLS を維持できない可能性があります。
+Using a shared service identity instead of user delegation is not recommended for this sample. Doing so may prevent RLS/CLS permissions from being preserved for individual users.
 
-接続作成後、Foundry ポータルで接続名、ターゲット、認証種別を確認します。
+After creating the connection, verify the connection name, target, and authentication type in the Foundry portal.
 
-## 3. Toolbox を作成
+## 3. Create the Toolbox
 
 ```powershell
 $env:TOOLBOX_NAME = "fabric-data-agent-tools"
@@ -95,15 +89,15 @@ az login
 dotnet run --project .\setup-toolbox\FabricDataAgentSetupToolbox.csproj
 ```
 
-このコマンドは、新しい Toolbox バージョンを作成します。
+This command creates a new Toolbox version:
 
-- 最初のバージョンは既定バージョンになります
-- 既存の Toolbox 名に再実行した場合、新しいバージョンは既定にならないことがあります
-- 更新後は Foundry ポータルで動作確認し、必要なら既定バージョンへ昇格します
+- The first version becomes the default version.
+- If you run the command again with an existing Toolbox name, the new version might not become the default.
+- After the update, verify the behavior in the Foundry portal and promote it to the default version if necessary.
 
-接続名と Toolbox 名は共有リソース名と分け、専用名を使用してください。
+Use dedicated connection and Toolbox names rather than names shared by other resources.
 
-## 4. ローカルで実行
+## 4. Run locally
 
 ```powershell
 $env:AZURE_TOKEN_CREDENTIALS = "dev"
@@ -112,34 +106,27 @@ $env:ASPNETCORE_URLS = "http://localhost:8088"
 dotnet run --project .\src\FabricDataAgentAssistant.csproj
 ```
 
-`src/local.http` を VS Code の REST Client で開きます。まず `/readiness` を確認し、
-次にハンズオンの代表質問を送ります。
+Open `src/local.http` in Visual Studio Code with the REST Client extension. First check `/readiness`, and then send a representative hands-on question.
 
 ```text
-東京本社の2026年4月1日の平均CPU使用率とバックアップ実行件数は？
+What were the average CPU usage and the number of backups executed for Tokyo headquarters on April 1, 2026?
 ```
 
-このサンプルでは、回答だけでなく実行ログまたはトレースで Fabric IQ / Data Agent のツール呼び出しを確認します。
-ローカルテストは開発者の接続と権限を使うため、デプロイ済み Agent の利用者委任を保証しません。
+In addition to the answer, verify the Fabric IQ and Data Agent tool calls in the execution log or trace. A local test uses the developer's connection and permissions, so it does not guarantee user delegation for the deployed Agent.
 
-ローカル HTTP エンドポイントは認証なしで起動します。信頼できないネットワークに公開しないでください。
+The local HTTP endpoint starts without authentication. Do not expose it on an untrusted network.
 
-## 5. Foundry にデプロイ
+## 5. Deploy to Foundry
 
-このサンプルのフォルダーから実行します。同じ PowerShell セッションで手順 3・4 に設定した
-`TOOLBOX_NAME` と `AZURE_AI_MODEL_DEPLOYMENT_NAME` を再利用します。別のセッションを使用する場合は、
-先にそれぞれ設定してください。
+Run the following commands from this sample folder. Reuse `TOOLBOX_NAME` and `AZURE_AI_MODEL_DEPLOYMENT_NAME` from steps 3 and 4 in the same PowerShell session. If you use a different session, set both values again.
 
-デプロイにはプロジェクトの**エンドポイントではなく Azure リソース ID** が必要です。
-Foundry ポータルなどで手順 2 の `FOUNDRY_PROJECT_ENDPOINT` と同じプロジェクトの ID を確認し、
-次の環境変数に設定します。
+Deployment requires the Azure resource ID of the project, not the project endpoint. Obtain the ID of the same project that was used for `FOUNDRY_PROJECT_ENDPOINT` in step 2 from the Foundry portal or another Azure resource page, and set it as follows:
 
 ```powershell
 $env:AZURE_AI_PROJECT_ID = "<existing-foundry-project-resource-id>"
 ```
 
-空の一時フォルダーで初期化します。`azure.yaml` の絶対パスは移動前に取得します。
-既存のフォルダーがある場合は上書きせず、別の作業パスを指定してください。
+Initialize the deployment in an empty temporary folder. Capture the absolute path of `azure.yaml` before changing directories. If the target folder already exists, use another working path instead of overwriting it.
 
 ```powershell
 $manifest = (Resolve-Path .\azure.yaml -ErrorAction Stop).Path
@@ -163,30 +150,28 @@ azd provision
 azd deploy
 ```
 
-デプロイ後、Foundry ポータルで次を確認します。
+After deployment, verify the following in the Foundry portal:
 
-1. Hosted Agent のランタイム ID が Foundry プロジェクトと Toolbox にアクセスできる
-2. 利用者が Foundry Agent を呼び出せる
-3. 利用者が Data Agent と元データにアクセスできる
-4. Data Agent を使用した結果とツール呼び出しをトレースで確認できる
+1. The Hosted Agent runtime identity can access the Foundry project and Toolbox.
+2. The user can call the Foundry Agent.
+3. The user can access the Data Agent and its underlying data.
+4. Data Agent results and tool calls can be confirmed in traces.
 
-権限が異なる２人でテストし、片方だけがデータを取得できる場合は RLS/CLS を含めて
-利用者委任が正しく動作しています。
+Test with two users who have different permissions. If only one user can retrieve data, including RLS/CLS behavior, user delegation is working as intended.
 
-## テスト
+## Test
 
 ```powershell
 dotnet test .\tests\FabricDataAgentAssistant.Tests.csproj
 ```
 
-## クリーンアップ
+## Cleanup
 
-不要になった場合は、まず Foundry からこのサンプル専用の Hosted Agent、Toolbox バージョン、
-Fabric IQ 接続を削除します。共有リソースを削除しないでください。
+When it is no longer needed, first delete the sample-specific Hosted Agent, Toolbox version, and Fabric IQ connection from Foundry. Do not delete shared resources.
 
-## 参考資料
+## References
 
-- [Fabric Data Agent の共有と公開](https://learn.microsoft.com/fabric/data-science/data-agent-sharing)
-- [Fabric IQ の接続方法](https://learn.microsoft.com/azure/foundry/agents/how-to/tools/fabric-iq)
-- [Hosted Agent で Toolbox を使用](https://learn.microsoft.com/azure/foundry/agents/how-to/tools/use-toolbox-hosted-agent)
-- [Toolbox の認証](https://learn.microsoft.com/azure/foundry/agents/how-to/tools/tool-authentication)
+- [Share and publish a Fabric Data Agent](https://learn.microsoft.com/fabric/data-science/data-agent-sharing)
+- [Connect to Fabric IQ](https://learn.microsoft.com/azure/foundry/agents/how-to/tools/fabric-iq)
+- [Use a Toolbox with a Hosted Agent](https://learn.microsoft.com/azure/foundry/agents/how-to/tools/use-toolbox-hosted-agent)
+- [Toolbox authentication](https://learn.microsoft.com/azure/foundry/agents/how-to/tools/tool-authentication)
